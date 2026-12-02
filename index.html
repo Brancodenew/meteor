@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meteor ground station log</title>
+<meta name="description" content="METEOR-M2 LRPT passes received and decoded with SatDump.">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+:root{
+  --bg:#0b0d12;--panel:#12151c;--line:#232835;--fg:#e8e6e1;--muted:#9a9ca3;--warn:#e0a43a;
+  --c4:#5b9cf0;--c3:#e58a5c;--crit:#e5534b;--grid:#1d222c;--axis:#3a404d;
+  --radius:10px;--gap:20px;--pad:18px;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--serif:ui-serif,Georgia,"Times New Roman",serif;
+  color-scheme:dark
+}
+@media(prefers-color-scheme:light){:root{--bg:#faf9f6;--panel:#fff;--line:#e4e2dc;--fg:#1d1c1a;--muted:#6b6a66;--grid:#efede8;--axis:#c9c6bf;color-scheme:light}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--sans)}
+.ml{max-width:1400px;margin:0 auto;padding:32px clamp(14px,3vw,32px) 48px;display:grid;gap:var(--gap)}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(28px,4vw,40px);line-height:1.08;letter-spacing:-.02em;margin:0}
+h2{font-size:17px;font-weight:600;margin:0 0 10px}
+.lede{color:var(--muted);margin:6px 0 0;max-width:70ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:14px}
+.kpi{padding:14px var(--pad)}
+.kpi .v{font-family:var(--serif);font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .l{color:var(--muted);font-size:13px}
+.top{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.minis{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));order:-1}
+.mini{padding:10px 12px;display:grid;gap:4px;align-content:start}
+.mini .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px;color:var(--muted)}
+.mini .hd b{font-family:var(--serif);font-weight:400;font-size:20px;color:var(--fg);font-variant-numeric:tabular-nums}
+.mini .ch{position:relative;height:84px}
+.mini .ch svg{position:absolute;inset:0;width:100%;height:100%}
+.mini .ft{font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,260px);gap:var(--gap);padding:var(--pad);min-height:360px}
+.feature .pic{display:grid;gap:8px;align-content:start}
+.feature .img{background:#05070c;border-radius:8px;overflow:hidden;height:min(62vh,560px);display:flex;align-items:center;justify-content:center}
+.feature .img img{max-width:100%;max-height:100%;object-fit:contain;display:block;cursor:zoom-in}
+.strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.strip button{all:unset;box-sizing:border-box;cursor:pointer;flex:0 0 auto;width:64px;height:48px;border-radius:4px;border:1px solid var(--line);background:#05070c center/cover no-repeat}
+.strip button[aria-pressed=true]{outline:2px solid var(--fg);outline-offset:1px}
+.strip button:focus-visible{outline:2px solid var(--fg)}
+.cap{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.feature h3{font-family:var(--serif);font-weight:400;font-size:26px;margin:0;line-height:1.15}
+.feature .sat{color:var(--muted);margin-top:2px}
+.feature dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:14px 0 0}
+.feature dt{color:var(--muted)}
+.feature dd{margin:0;font-variant-numeric:tabular-nums}
+.note{margin-top:14px;padding:8px 10px;border-radius:6px;background:color-mix(in srgb,var(--warn) 14%,transparent);font-size:13px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.card:hover{border-color:var(--muted)}
+.card:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.card[aria-pressed=true]{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+.card .th{height:110px;background:#05070c center/cover no-repeat}
+.card .tx{padding:8px 10px;display:grid;gap:2px;font-size:13px}
+.card .d{font-weight:600;font-size:15px}
+.card .m{color:var(--muted);font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.chartbox{padding:var(--pad)}
+.chart{position:relative;min-height:280px}
+.chart svg{display:block;width:100%}
+.axis text{fill:var(--muted);font-size:12px}
+.axis path,.axis line{stroke:var(--axis)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.35);border-radius:6px;padding:6px 9px;font-size:13px;white-space:nowrap;z-index:2}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+details{color:var(--muted);font-size:14px}
+summary{cursor:pointer;color:var(--fg)}
+code{font-size:.92em}
+footer{color:var(--muted);font-size:12px}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}
+dialog::backdrop{background:rgba(0,0,0,.85)}
+dialog img{max-width:96vw;max-height:96vh;display:block}
+@media(min-width:1150px){.top{grid-template-columns:minmax(170px,calc(26% - 170px)) minmax(0,1fr)}.minis{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr))}.feature{min-height:0}.mini{grid-template-rows:auto minmax(60px,1fr) auto}.mini .ch{height:auto}}
+@media(max-width:720px){.feature{grid-template-columns:minmax(0,1fr)}.feature .img{height:auto;max-height:420px}}
+</style>
+</head>
+<body>
+<main class="ml">
+  <header>
+    <h1>Meteor ground station log</h1>
+    <p class="lede" id="lede">Loading…</p>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi panel"><div class="v" id="k-passes">—</div><div class="l">Passes received</div></div>
+    <div class="kpi panel"><div class="v" id="k-lines">—</div><div class="l">Most scan lines in one pass (<span id="k-bestdate">—</span>)</div></div>
+    <div class="kpi panel"><div class="v" id="k-drop">—</div><div class="l">Median lines lost to dropouts</div></div>
+    <div class="kpi panel"><div class="v" id="k-clean">—</div><div class="l">Passes under 5% dropout</div></div>
+  </section>
+
+  <section id="featured" class="top">
+    <div class="feature panel" id="feature"></div>
+    <div class="minis">
+      <div class="mini panel"><div class="hd"><span>Scan lines</span><b id="mv-scan_lines">—</b></div><div class="ch" id="mini-scan_lines"></div><div class="ft"><span class="mf-first">—</span><span class="mf-last">—</span></div></div>
+      <div class="mini panel"><div class="hd"><span>Lost to dropouts</span><b id="mv-dropout_pct">—</b></div><div class="ch" id="mini-dropout_pct"></div><div class="ft"><span class="mf-first">—</span><span class="mf-last">—</span></div></div>
+      <div class="mini panel"><div class="hd"><span>Telemetry frames</span><b id="mv-frames">—</b></div><div class="ch" id="mini-frames"></div><div class="ft"><span class="mf-first">—</span><span class="mf-last">—</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Every pass, oldest first</h2>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section class="chartbox panel">
+    <h2>Scan lines received per pass, and how many were lost</h2>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--c4)"></i>METEOR-M2-4, lines decoded</span>
+      <span><i class="sw" style="background:var(--c3)"></i>METEOR-M2-3, lines decoded</span>
+      <span><i class="sw" style="background:var(--crit);opacity:.55"></i>Lines lost to dropouts</span>
+    </div>
+    <div class="chart" id="chart"></div>
+  </section>
+
+  <section>
+    <h2>Data problems found</h2>
+    <div class="tbl"><table><thead><tr><th>Date</th><th>Folder</th><th>Problem</th></tr></thead><tbody id="issues"></tbody></table></div>
+  </section>
+
+  <details>
+    <summary>How these numbers are worked out</summary>
+    <p>Scan lines are the rows in each pass's raw channel 1 image (<code>MSU-MR/MSU-MR-1.png</code>). A line counts as lost when it is blank, which is what a signal dropout leaves behind. Frames are the records in <code>telemetry.json</code>. Pictures are hand-edited images from each pass (files named <code>m1</code>, <code>m2</code>… or <code>met1</code>…), shrunk to 1200px. Passes with none show SatDump's gap-filled image instead. Analog temperatures appear only in METEOR-M2-3 telemetry.</p>
+  </details>
+  <footer id="foot"></footer>
+</main>
+<dialog id="zoom"><img alt=""></dialog>
+
+<script>
+(() => {
+  const S = {passes: [], images: [], sel: null, img: 0};
+  const $ = (id) => document.getElementById(id);
+  const fmtDate = (s) => s ? d3.utcFormat('%b %-d')(new Date(s + 'T00:00:00Z')) : '?';
+  const fmtLong = (s) => s ? d3.utcFormat('%a %b %-d, %Y')(new Date(s + 'T00:00:00Z')) : 'Unknown date';
+  const comma = d3.format(',');
+  const satColor = (s) => (s === 'METEOR-M2-3' ? 'var(--c3)' : 'var(--c4)');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const imagesFor = (pid) => S.images.filter((i) => i.pass_id === pid).sort((a, b) => a.order - b.order);
+  const quality = (r) => (r.scan_lines || 0) * (1 - (r.dropout_pct || 0) / 100);
+  const picked = () => S.passes.find((r) => r.pass_id === S.sel) || S.passes.reduce((a, b) => (quality(b) > quality(a) ? b : a));
+
+  function summary() {
+    const p = S.passes;
+    const best = p.reduce((a, b) => (b.scan_lines > a.scan_lines ? b : a));
+    const drops = p.map((r) => r.dropout_pct).filter((v) => v != null);
+    return {
+      passes: p.length,
+      m2_4: p.filter((r) => r.satellite === 'METEOR-M2-4').length,
+      m2_3: p.filter((r) => r.satellite === 'METEOR-M2-3').length,
+      best,
+      median: d3.median(drops),
+      clean: p.filter((r) => r.dropout_pct != null && r.dropout_pct < 5).length,
+    };
+  }
+
+  function drawHeader() {
+    const s = summary();
+    $('lede').textContent = `${s.passes} MSU-MR passes decoded with SatDump, ${s.m2_4} from METEOR-M2-4 and ${s.m2_3} from METEOR-M2-3. Pick any pass below to see its images and telemetry.`;
+    $('k-passes').textContent = s.passes;
+    $('k-lines').textContent = comma(s.best.scan_lines);
+    $('k-bestdate').textContent = fmtDate(s.best.date);
+    $('k-drop').textContent = s.median != null ? s.median.toFixed(1) + '%' : '—';
+    $('k-clean').textContent = `${s.clean} of ${s.passes}`;
+    const last = S.passes[S.passes.length - 1];
+    document.querySelectorAll('.mf-first').forEach((e) => { e.textContent = fmtDate(S.passes[0].date); });
+    document.querySelectorAll('.mf-last').forEach((e) => { e.textContent = fmtDate(last.date); });
+    $('foot').textContent = `Latest pass: ${fmtLong(last.date)}${last.utc ? ', ' + last.utc.slice(11, 16) + ' UTC' : ''}. Updates automatically from the ground station.`;
+  }
+
+  function drawFeature() {
+    const box = $('feature');
+    box.replaceChildren();
+    const r = picked();
+    const imgs = imagesFor(r.pass_id);
+    const idx = Math.min(S.img, Math.max(imgs.length - 1, 0));
+    const cur = imgs[idx];
+    const pic = el('div', 'pic');
+    const wrap = el('div', 'img');
+    if (cur) {
+      const img = el('img');
+      img.src = cur.url;
+      img.alt = `${r.satellite} image ${cur.file} from ${r.date}`;
+      img.onclick = () => { const z = $('zoom'); z.querySelector('img').src = cur.url; z.showModal(); };
+      wrap.append(img);
+    }
+    pic.append(wrap);
+    if (cur) pic.append(el('div', 'cap', `${cur.file}${imgs.length > 1 ? ` · ${idx + 1} of ${imgs.length}` : ''}${cur.edited === false ? ' · SatDump image (no edited images for this pass)' : ''}`));
+    if (imgs.length > 1) {
+      const strip = el('div', 'strip');
+      imgs.forEach((im, i) => {
+        const b = el('button');
+        b.type = 'button';
+        b.style.backgroundImage = `url("${im.url}")`;
+        b.setAttribute('aria-label', `Show ${im.file}`);
+        b.setAttribute('aria-pressed', i === idx ? 'true' : 'false');
+        b.onclick = () => { S.img = i; drawFeature(); };
+        strip.append(b);
+      });
+      pic.append(strip);
+    }
+    const side = el('div');
+    side.append(el('h3', null, fmtLong(r.date)));
+    const sat = el('div', 'sat');
+    const dot = el('span', 'dot'); dot.style.background = satColor(r.satellite);
+    sat.append(dot, `${r.satellite}${r.utc ? ' · ' + r.utc.slice(11, 16) + ' UTC' : ''}`);
+    side.append(sat);
+    const dl = el('dl');
+    const add = (label, value) => { if (value == null || value === '') return; dl.append(el('dt', null, label), el('dd', null, value)); };
+    add('Scan lines', r.scan_lines != null ? comma(r.scan_lines) : null);
+    add('Lost to dropouts', r.dropout_pct != null ? r.dropout_pct + '%' : null);
+    add('Telemetry frames', r.frames);
+    add('Status frames', r.status_frames);
+    add('Raw .cadu', r.cadu_kb != null ? comma(r.cadu_kb) + ' KB' : 'not kept');
+    add('Instrument', r.instrument);
+    add('Covers 1/2', r.covers);
+    add('Ch 1–3 leveling', r.leveling_123);
+    add('Detector temp ch 5', r.detector_temp_ch5);
+    add('Hot body 1', r.hot_body_1_k != null ? r.hot_body_1_k + ' K' : null);
+    add('Hot body 2', r.hot_body_2_k != null ? r.hot_body_2_k + ' K' : null);
+    side.append(dl);
+    if (r.notes) side.append(el('div', 'note', r.notes));
+    box.append(pic, side);
+  }
+
+  function drawGallery() {
+    const g = $('gallery');
+    g.replaceChildren();
+    const cur = picked().pass_id;
+    S.passes.forEach((r) => {
+      const b = el('button', 'card');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', r.pass_id === cur ? 'true' : 'false');
+      b.setAttribute('aria-label', `Show pass from ${r.date}`);
+      const th = el('div', 'th');
+      const first = imagesFor(r.pass_id)[0];
+      if (first) th.style.backgroundImage = `url("${first.url}")`;
+      const tx = el('div', 'tx');
+      const d = el('div', 'd');
+      const dot = el('span', 'dot'); dot.style.background = satColor(r.satellite);
+      d.append(dot, fmtDate(r.date) + (r.satellite === 'METEOR-M2-3' ? ' · M2-3' : ''));
+      tx.append(d, el('div', 'm', `${r.scan_lines != null ? comma(r.scan_lines) : '?'} lines · ${r.dropout_pct != null ? r.dropout_pct : '?'}% lost`));
+      b.append(th, tx);
+      b.onclick = () => {
+        select(r.pass_id);
+        $('featured').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+      };
+      g.append(b);
+    });
+  }
+
+  function drawChart() {
+    const box = $('chart');
+    box.replaceChildren();
+    const rows = S.passes;
+    const W = box.clientWidth || 600, H = 280, m = {t: 12, r: 8, b: 28, l: 48};
+    const x = d3.scaleBand().domain(rows.map((r) => r.pass_id)).range([m.l, W - m.r]).padding(0.22);
+    const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.scan_lines || 0)]).nice().range([H - m.b, m.t]);
+    const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img')
+      .attr('aria-label', 'Bar chart of scan lines decoded per pass, with the share lost to dropouts stacked on top');
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('~s')).tickSize(-(W - m.l - m.r)))
+      .call((g) => g.select('.domain').remove())
+      .call((g) => g.selectAll('.tick line').attr('stroke', 'var(--grid)'));
+    const step = Math.max(1, Math.ceil(rows.length / Math.max(1, Math.floor((W - m.l) / 52))));
+    const byId = new Map(rows.map((r) => [r.pass_id, r]));
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).tickFormat((id, i) => (i % step ? '' : fmtDate(byId.get(id).date))).tickSizeOuter(0));
+    const tip = el('div', 'tip'); tip.hidden = true; box.append(tip);
+    rows.forEach((r) => {
+      const lines = r.scan_lines || 0, lost = Math.round(lines * (r.dropout_pct || 0) / 100), good = lines - lost;
+      const g = svg.append('g').style('cursor', 'pointer');
+      g.append('rect').attr('x', x(r.pass_id)).attr('width', x.bandwidth()).attr('y', y(good)).attr('height', y(0) - y(good)).style('fill', satColor(r.satellite));
+      g.append('rect').attr('x', x(r.pass_id)).attr('width', x.bandwidth()).attr('y', y(lines)).attr('height', y(good) - y(lines)).style('fill', 'var(--crit)').style('opacity', 0.55);
+      g.append('rect').attr('x', x(r.pass_id) - 2).attr('width', x.bandwidth() + 4).attr('y', m.t).attr('height', H - m.b - m.t).style('fill', 'transparent')
+        .on('mousemove', (ev) => {
+          const [px, py] = d3.pointer(ev, box);
+          tip.textContent = `${fmtDate(r.date)} · ${String(r.satellite).replace('METEOR-', '')} · ${comma(lines)} lines, ${r.dropout_pct}% lost`;
+          tip.hidden = false;
+          tip.style.left = Math.max(0, Math.min(px + 12, box.clientWidth - tip.offsetWidth)) + 'px';
+          tip.style.top = Math.max(0, py - 34) + 'px';
+        })
+        .on('mouseleave', () => { tip.hidden = true; })
+        .on('click', () => select(r.pass_id));
+    });
+  }
+
+  function drawMini(field, fmt) {
+    const box = $('mini-' + field);
+    box.replaceChildren();
+    const rows = S.passes, cur = picked();
+    const W = box.clientWidth || 240, H = 100, top = 4;
+    const x = d3.scaleBand().domain(rows.map((r) => r.pass_id)).range([0, W]).padding(0.25);
+    const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r[field] || 0) || 1]).range([H - 1, top]);
+    const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('preserveAspectRatio', 'none').attr('role', 'img')
+      .attr('aria-label', `${field.replace(/_/g, ' ')} for each pass, oldest to newest`);
+    svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', H - 0.5).attr('y2', H - 0.5).attr('vector-effect', 'non-scaling-stroke').style('stroke', 'var(--axis)');
+    const tip = el('div', 'tip'); tip.hidden = true; box.append(tip);
+    rows.forEach((r) => {
+      const v = r[field] || 0;
+      svg.append('rect').attr('x', x(r.pass_id)).attr('width', x.bandwidth()).attr('y', y(v)).attr('height', Math.max(1, y(0) - y(v)))
+        .attr('rx', 1).style('fill', field === 'dropout_pct' ? 'var(--crit)' : satColor(r.satellite))
+        .style('opacity', r.pass_id === cur.pass_id ? 1 : 0.35);
+      svg.append('rect').attr('x', x(r.pass_id) - x.step() * x.paddingInner() / 2).attr('width', x.step()).attr('y', 0).attr('height', H)
+        .style('fill', 'transparent').style('cursor', 'pointer')
+        .on('mousemove', (ev) => {
+          const [px] = d3.pointer(ev, box);
+          tip.textContent = `${fmtDate(r.date)}: ${fmt(v)}`;
+          tip.hidden = false;
+          tip.style.left = Math.max(0, Math.min(px + 8, box.clientWidth - tip.offsetWidth)) + 'px';
+          tip.style.top = '-6px';
+        })
+        .on('mouseleave', () => { tip.hidden = true; })
+        .on('click', () => select(r.pass_id));
+    });
+    $('mv-' + field).textContent = cur[field] != null ? fmt(cur[field]) : '—';
+  }
+
+  function drawIssues() {
+    const tb = $('issues');
+    tb.replaceChildren();
+    S.passes.filter((r) => r.notes).forEach((r) => {
+      const tr = el('tr');
+      tr.append(el('td', null, (r.date || '?') + (r.date_from === 'folder name' ? ' (from folder)' : '')), el('td', null, r.folder), el('td', null, r.notes));
+      tb.append(tr);
+    });
+  }
+
+  const pct = (v) => v + '%';
+  function drawMinis() { drawMini('scan_lines', comma); drawMini('dropout_pct', pct); drawMini('frames', comma); }
+  function select(id) { S.sel = id; S.img = 0; drawFeature(); drawGallery(); drawMinis(); }
+  function drawAll() { drawHeader(); drawFeature(); drawGallery(); drawChart(); drawMinis(); drawIssues(); }
+
+  $('zoom').addEventListener('click', () => $('zoom').close());
+
+  Promise.all(['passes.json', 'images.json'].map((f) => fetch(f, {cache: 'no-cache'}).then((r) => { if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); })))
+    .then(([passes, images]) => {
+      S.passes = passes; S.images = images;
+      if (!passes.length) { $('lede').textContent = 'No passes yet.'; return; }
+      drawAll();
+      let w = window.innerWidth;
+      window.addEventListener('resize', () => { if (window.innerWidth !== w) { w = window.innerWidth; drawChart(); drawMinis(); } });
+    })
+    .catch((e) => { $('lede').textContent = 'The pass data failed to load (' + e.message + ').'; });
+})();
+</script>
+</body>
+</html>
