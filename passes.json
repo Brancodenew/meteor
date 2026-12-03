@@ -448,5 +448,30 @@
   "lamp_current_ch1": null,
   "edited_images": 0,
   "notes": "Corrupt timestamp in dataset.json; 1 garbled telemetry frame; No digital status telemetry"
+ },
+ {
+  "pass_id": "12-3",
+  "folder": "12-3",
+  "satellite": "METEOR-M2-4",
+  "utc": "2026-12-03T20:29:49Z",
+  "date": "2026-12-03",
+  "date_from": "dataset.json",
+  "frames": 377,
+  "status_frames": 52,
+  "analog_frames": 0,
+  "garbled_frames": 0,
+  "scan_lines": 3304,
+  "blank_lines": 216,
+  "dropout_pct": 6.5,
+  "cadu_kb": 4049,
+  "instrument": "MSU-MR #4 (backup)",
+  "leveling_123": "disabled",
+  "covers": "closed/open",
+  "detector_temp_ch5": null,
+  "hot_body_1_k": null,
+  "hot_body_2_k": null,
+  "lamp_current_ch1": null,
+  "edited_images": 0,
+  "notes": null
  }
 ]
