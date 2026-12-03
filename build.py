@@ -92,7 +92,7 @@ for f in sorted(glob.glob(ROOT + "/**/telemetry.json", recursive=True)):
     utc = None
     try:
         dt = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
-        if dt.year > 2030:
+        if not 2000 < dt.year <= 2030:
             raise ValueError
         utc = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     except Exception:

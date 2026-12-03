@@ -78,6 +78,19 @@ footer{color:var(--muted);font-size:12px}
 dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}
 dialog::backdrop{background:rgba(0,0,0,.85)}
 dialog img{max-width:96vw;max-height:96vh;display:block}
+.about{display:grid;gap:14px;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr)}
+.about .what{padding:var(--pad)}
+.about .what p{margin:0 0 10px;color:var(--muted)}
+.about .what p:last-child{margin:0}
+.about .what b{color:var(--fg);font-weight:600}
+.sats{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.satcard{padding:var(--pad)}
+.satcard h2{display:flex;align-items:center;gap:2px;margin:0 0 2px}
+.satcard .sub{color:var(--muted);font-size:13px;margin-bottom:10px}
+.satcard dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px}
+.satcard dt{color:var(--muted)}
+.satcard dd{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:900px){.about{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:1150px){.top{grid-template-columns:minmax(170px,calc(26% - 170px)) minmax(0,1fr)}.minis{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr))}.feature{min-height:0}.mini{grid-template-rows:auto minmax(60px,1fr) auto}.mini .ch{height:auto}}
 @media(max-width:720px){.feature{grid-template-columns:minmax(0,1fr)}.feature .img{height:auto;max-height:420px}}
 </style>
@@ -88,6 +101,43 @@ dialog img{max-width:96vw;max-height:96vh;display:block}
     <h1>Meteor ground station log</h1>
     <p class="lede" id="lede">Loading…</p>
   </header>
+
+  <section class="about">
+    <div class="what panel">
+      <h2>What this is</h2>
+      <p>A home <b>ground station</b> listening to Russia's <b>METEOR-M2</b> weather satellites as they pass overhead. Each pass lasts about 10–15 minutes, and the satellite broadcasts live pictures of the Earth below it on <b>137.9 MHz</b> (LRPT).</p>
+      <p>An antenna and SDR receiver record the signal, <b>SatDump</b> decodes it into images and instrument telemetry, and this page rebuilds itself automatically after every new pass.</p>
+    </div>
+    <div class="sats">
+      <div class="satcard panel">
+        <h2><span class="dot" style="background:var(--c4)"></span>METEOR-M2-4</h2>
+        <div class="sub">Launched Feb 29, 2024 · NORAD 59051</div>
+        <dl>
+          <dt>Imager</dt><dd>MSU-MR #4</dd>
+          <dt>Passes here</dt><dd id="sat4-n">—</dd>
+          <dt>Last heard</dt><dd id="sat4-last">—</dd>
+        </dl>
+      </div>
+      <div class="satcard panel">
+        <h2><span class="dot" style="background:var(--c3)"></span>METEOR-M2-3</h2>
+        <div class="sub">Launched Jun 27, 2023 · NORAD 57166</div>
+        <dl>
+          <dt>Imager</dt><dd>MSU-MR #3</dd>
+          <dt>Passes here</dt><dd id="sat3-n">—</dd>
+          <dt>Last heard</dt><dd id="sat3-last">—</dd>
+        </dl>
+      </div>
+      <div class="satcard panel">
+        <h2>Both satellites</h2>
+        <div class="sub">Operated by Roscosmos for Roshydromet</div>
+        <dl>
+          <dt>Orbit</dt><dd>Sun-synchronous, ~830 km up, ~101 min per lap</dd>
+          <dt>Downlink</dt><dd>LRPT, 137.9 MHz, QPSK 72k</dd>
+          <dt>Imagery</dt><dd>3 of 6 MSU-MR channels, ~1 km per pixel, ~2,800 km wide</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
 
   <section class="kpis">
     <div class="kpi panel"><div class="v" id="k-passes">—</div><div class="l">Passes received</div></div>
@@ -162,12 +212,18 @@ dialog img{max-width:96vw;max-height:96vh;display:block}
 
   function drawHeader() {
     const s = summary();
-    $('lede').textContent = `${s.passes} MSU-MR passes decoded with SatDump, ${s.m2_4} from METEOR-M2-4 and ${s.m2_3} from METEOR-M2-3. Pick any pass below to see its images and telemetry.`;
+    $('lede').textContent = `${s.passes} MSU-MR passes decoded with SatDump, ${s.m2_4} from METEOR-M2-4 and ${s.m2_3} from METEOR-M2-3. Pick any pass to see its images and telemetry.`;
     $('k-passes').textContent = s.passes;
     $('k-lines').textContent = comma(s.best.scan_lines);
     $('k-bestdate').textContent = fmtDate(s.best.date);
     $('k-drop').textContent = s.median != null ? s.median.toFixed(1) + '%' : '—';
     $('k-clean').textContent = `${s.clean} of ${s.passes}`;
+    [['METEOR-M2-4', '4'], ['METEOR-M2-3', '3']].forEach(([name, k]) => {
+      const mine = S.passes.filter((r) => r.satellite === name);
+      $('sat' + k + '-n').textContent = mine.length;
+      const l = mine[mine.length - 1];
+      $('sat' + k + '-last').textContent = l ? fmtLong(l.date) : 'not yet';
+    });
     const last = S.passes[S.passes.length - 1];
     document.querySelectorAll('.mf-first').forEach((e) => { e.textContent = fmtDate(S.passes[0].date); });
     document.querySelectorAll('.mf-last').forEach((e) => { e.textContent = fmtDate(last.date); });
