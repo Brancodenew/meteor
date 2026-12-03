@@ -880,6 +880,14 @@
   "edited": true
  },
  {
+  "pass_id": "12-2",
+  "file": "msu_mr_rgb_MCIR_corrected.png",
+  "path": "12-2/MSU-MR (Filled)/msu_mr_rgb_MCIR_corrected.png",
+  "order": 1,
+  "url": "images/12-2/satdump.jpg",
+  "edited": false
+ },
+ {
   "pass_id": "9-5-26",
   "file": "m1.png",
   "path": "9-5-26/m1.png",
