@@ -99,7 +99,7 @@ dialog img{max-width:96vw;max-height:96vh;display:block}
 <main class="ml">
   <header>
     <h1>Meteor ground station log</h1>
-    <p class="lede" id="lede">Loading…</p>
+    <p class="lede" id="lede" hidden></p>
   </header>
 
   <section class="about">
@@ -212,7 +212,6 @@ dialog img{max-width:96vw;max-height:96vh;display:block}
 
   function drawHeader() {
     const s = summary();
-    $('lede').textContent = `${s.passes} MSU-MR passes decoded with SatDump, ${s.m2_4} from METEOR-M2-4 and ${s.m2_3} from METEOR-M2-3. Pick any pass to see its images and telemetry.`;
     $('k-passes').textContent = s.passes;
     $('k-lines').textContent = comma(s.best.scan_lines);
     $('k-bestdate').textContent = fmtDate(s.best.date);
@@ -398,12 +397,12 @@ dialog img{max-width:96vw;max-height:96vh;display:block}
   Promise.all(['passes.json', 'images.json'].map((f) => fetch(f, {cache: 'no-cache'}).then((r) => { if (!r.ok) throw new Error(f + ': ' + r.status); return r.json(); })))
     .then(([passes, images]) => {
       S.passes = passes; S.images = images;
-      if (!passes.length) { $('lede').textContent = 'No passes yet.'; return; }
+      if (!passes.length) { $('lede').hidden = false; $('lede').textContent = 'No passes yet.'; return; }
       drawAll();
       let w = window.innerWidth;
       window.addEventListener('resize', () => { if (window.innerWidth !== w) { w = window.innerWidth; drawChart(); drawMinis(); } });
     })
-    .catch((e) => { $('lede').textContent = 'The pass data failed to load (' + e.message + ').'; });
+    .catch((e) => { $('lede').hidden = false; $('lede').textContent = 'The pass data failed to load (' + e.message + ').'; });
 })();
 </script>
 </body>
