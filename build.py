@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the ground station site's data from ~/meteor.
+"""Rebuild the ground station site's data from the raw capture archive.
 
 Writes passes.json, images.json and images/ next to this script.
 Only redoes work for files that changed since the last run (see .cache.json),
@@ -11,21 +11,16 @@ import json
 import os
 import re
 import shutil
-import struct
-import subprocess
-import tempfile
 
-ROOT = os.path.expanduser("~/meteor")
+from PIL import Image
+
+ROOT = "/srv/share/meteor-captures"
 SITE = os.path.dirname(os.path.abspath(__file__))
 IMG_DIR = os.path.join(SITE, "images")
 CACHE_PATH = os.path.join(SITE, ".cache.json")
 MAX_PX = 1200
 
 cache = json.load(open(CACHE_PATH)) if os.path.exists(CACHE_PATH) else {}
-
-
-def sips(args):
-    subprocess.run(["sips"] + args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def blank_lines(png):
@@ -35,21 +30,17 @@ def blank_lines(png):
     hit = cache.get(key)
     if hit and hit["mtime"] == mt:
         return hit["h"], hit["blank"]
-    with tempfile.TemporaryDirectory() as tmp:
-        bmp = os.path.join(tmp, "x.bmp")
-        sips(["-s", "format", "bmp", png, "--out", bmp])
-        b = open(bmp, "rb").read()
-    off = struct.unpack_from("<I", b, 10)[0]
-    w, h = struct.unpack_from("<ii", b, 18)
-    bpp = struct.unpack_from("<H", b, 28)[0] // 8
-    stride = (w * bpp + 3) & ~3
+    im = Image.open(png).convert("RGB")
+    w, h = im.size
+    data = im.tobytes()
+    stride = w * 3
     blank = 0
-    for r in range(abs(h)):
-        row = b[off + r * stride: off + r * stride + w * bpp]
-        if max(row[::bpp * 7]) <= 8:  # first byte of every 7th pixel
+    for r in range(h):
+        row = data[r * stride: (r + 1) * stride]
+        if max(row[::21]) <= 8:  # first byte of every 7th pixel
             blank += 1
-    cache[key] = {"mtime": mt, "h": abs(h), "blank": blank}
-    return abs(h), blank
+    cache[key] = {"mtime": mt, "h": h, "blank": blank}
+    return h, blank
 
 
 def resized(src, dest_rel):
@@ -59,7 +50,9 @@ def resized(src, dest_rel):
     key = "img:" + dest_rel
     if not (os.path.exists(dest) and cache.get(key) == mt):
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        sips(["-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", str(MAX_PX), src, "--out", dest])
+        im = Image.open(src).convert("RGB")
+        im.thumbnail((MAX_PX, MAX_PX), Image.LANCZOS)
+        im.save(dest, "JPEG", quality=82)
         cache[key] = mt
     return "images/" + dest_rel
 
@@ -76,11 +69,31 @@ def folder_date(rel):
         return None
 
 
-passes, images, keep = [], [], set()
+def load_json(path, default):
+    return json.load(open(path)) if os.path.exists(path) else default
+
+
+# The archive on this server only ever gains pass folders you've dropped onto
+# it; it never holds every pass that's ever been published (older passes were
+# built straight from the Mac and their raw folders never landed here). So we
+# merge into the existing passes.json/images.json rather than replace them:
+# only pass_ids we actually find under ROOT this run get (re)computed, and
+# everything else is left untouched.
+existing_passes = {p["pass_id"]: p for p in load_json(os.path.join(SITE, "passes.json"), [])}
+existing_images_by_pid = {}
+for im in load_json(os.path.join(SITE, "images.json"), []):
+    existing_images_by_pid.setdefault(im["pass_id"], []).append(im)
+
+scanned_pids = set()
+new_passes_by_pid = {}
+new_images_by_pid = {}
+keep = set()
 for f in sorted(glob.glob(ROOT + "/**/telemetry.json", recursive=True)):
     d = os.path.dirname(f)
     rel = os.path.relpath(d, ROOT)
     pid = rel.replace("/", "_")
+    scanned_pids.add(pid)
+    images = new_images_by_pid.setdefault(pid, [])
     try:
         t = json.load(open(f))
         ds = json.load(open(os.path.join(d, "dataset.json")))
@@ -146,7 +159,7 @@ for f in sorted(glob.glob(ROOT + "/**/telemetry.json", recursive=True)):
                                    order=1, url=resized(src, dest_rel), edited=False))
                 break
 
-    passes.append(dict(
+    new_passes_by_pid[pid] = dict(
         pass_id=pid, folder=rel, satellite=ds.get("satellite"), utc=utc, date=date,
         date_from="dataset.json" if utc else "folder name",
         frames=len(t), status_frames=len(dig), analog_frames=len(ana), garbled_frames=bad,
@@ -160,14 +173,22 @@ for f in sorted(glob.glob(ROOT + "/**/telemetry.json", recursive=True)):
         hot_body_2_k=avg("Hot Body Temperature 2 (313K)"),
         lamp_current_ch1=avg("Lamp Current Channel 1"),
         edited_images=len(mine),
-        notes="; ".join(notes) or None))
+        notes="; ".join(notes) or None)
 
-passes.sort(key=lambda r: (r["date"] or "9999", r["utc"] or ""))
+merged_passes = dict(existing_passes)
+merged_passes.update(new_passes_by_pid)
+passes = sorted(merged_passes.values(), key=lambda r: (r["date"] or "9999", r["utc"] or ""))
 
-# Remove resized images whose source is gone.
+merged_images_by_pid = dict(existing_images_by_pid)
+merged_images_by_pid.update(new_images_by_pid)
+images = [im for pid in merged_images_by_pid for im in merged_images_by_pid[pid]]
+
+# Remove resized images whose source is gone, but only for pass_ids we
+# actually rescanned this run - we can't tell if an un-scanned pass's
+# source is gone or just not archived on this server.
 for p in glob.glob(IMG_DIR + "/**/*.jpg", recursive=True):
     rel = os.path.relpath(p, IMG_DIR)
-    if rel not in keep:
+    if rel.split(os.sep)[0] in scanned_pids and rel not in keep:
         os.remove(p)
         cache.pop("img:" + rel, None)
 for p in glob.glob(IMG_DIR + "/*/"):
