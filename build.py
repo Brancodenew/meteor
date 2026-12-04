@@ -84,6 +84,8 @@ for f in sorted(glob.glob(ROOT + "/**/telemetry.json", recursive=True)):
     try:
         t = json.load(open(f))
         ds = json.load(open(os.path.join(d, "dataset.json")))
+        if not isinstance(t, list) or not isinstance(ds, dict):
+            raise ValueError("empty telemetry.json or dataset.json")
     except Exception as e:  # a pass still being written, or a broken file
         print("skipping", rel, "-", e)
         continue

@@ -958,13 +958,5 @@
   "order": 6,
   "url": "images/9-5-26/m6.jpg",
   "edited": true
- },
- {
-  "pass_id": "meteor",
-  "file": "msu_mr_rgb_MSA_corrected.png",
-  "path": "meteor/MSU-MR (Filled)/msu_mr_rgb_MSA_corrected.png",
-  "order": 1,
-  "url": "images/meteor/satdump.jpg",
-  "edited": false
  }
 ]
