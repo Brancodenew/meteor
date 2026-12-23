@@ -523,5 +523,30 @@
   "lamp_current_ch1": null,
   "edited_images": 7,
   "notes": "No digital status telemetry"
+ },
+ {
+  "pass_id": "12-23",
+  "folder": "12-23",
+  "satellite": "METEOR-M2-3",
+  "utc": "2026-12-23T16:34:13Z",
+  "date": "2026-12-23",
+  "date_from": "dataset.json",
+  "frames": 136,
+  "status_frames": 22,
+  "analog_frames": 0,
+  "garbled_frames": 0,
+  "scan_lines": 1968,
+  "blank_lines": 624,
+  "dropout_pct": 31.7,
+  "cadu_kb": 1511,
+  "instrument": "MSU-MR #3 (backup)",
+  "leveling_123": "disabled",
+  "covers": "closed/open",
+  "detector_temp_ch5": null,
+  "hot_body_1_k": null,
+  "hot_body_2_k": null,
+  "lamp_current_ch1": null,
+  "edited_images": 6,
+  "notes": null
  }
 ]
